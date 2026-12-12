@@ -86,22 +86,22 @@ decoding, so that larger is faster:
 
 | Model | Type | File | CER, greedy | CER, beam search | Memory, M5 | VRAM, RTX 2080 | RTFx, M5 / RTX 2080 |
 |---|---|---|---|---|---|---|---|
-| `kanaria-v1.0` | F16 | 0.53 GB | 6.19% / 3.93% | 6.19% / 3.87% | 0.63 GiB | 0.60 GiB | 147 / 83 |
-| `kanaria-v1.0` | Q8_0 | 0.28 GB | 6.28% / 4.03% | 6.21% / 3.89% | 0.40 GiB | 0.36 GiB | 178 / 91 |
-| `kanaria-v1.0` | Q6_K | 0.23 GB | 6.24% / 4.00% | 6.20% / 3.88% | 0.35 GiB | 0.32 GiB | 172 / 96 |
-| `kanaria-v1.0` | Q5_K | 0.20 GB | 6.32% / 4.07% | 6.22% / 3.92% | 0.32 GiB | 0.29 GiB | 173 / 90 |
-| `kanaria-v1.0` | Q4_K | 0.17 GB | 6.55% / 4.29% | 6.35% / 4.08% | 0.30 GiB | 0.26 GiB | 173 / 89 |
+| `kanaria-v1.0` | F16 | 0.53 GB | 6.19% / 3.93% | 6.19% / 3.87% | 0.64 GiB | 0.60 GiB | 125 / 77 |
+| `kanaria-v1.0` | Q8_0 | 0.28 GB | 6.28% / 4.03% | 6.21% / 3.89% | 0.41 GiB | 0.37 GiB | 156 / 81 |
+| `kanaria-v1.0` | Q6_K | 0.23 GB | 6.24% / 4.00% | 6.20% / 3.88% | 0.35 GiB | 0.32 GiB | 150 / 83 |
+| `kanaria-v1.0` | Q5_K | 0.20 GB | 6.32% / 4.07% | 6.22% / 3.92% | 0.33 GiB | 0.29 GiB | 150 / 82 |
+| `kanaria-v1.0` | Q4_K | 0.17 GB | 6.55% / 4.29% | 6.35% / 4.08% | 0.30 GiB | 0.26 GiB | 139 / 92 |
 
 ## Speed
 
 speech-bench, on the 650 utterances of FLEURS' Japanese test split, one at a time, with the file the name fetches, and
-the model card's example on ONNX Runtime 1.24.4 on the M5's CPU:
+the model card's example on ONNX Runtime 1.24.4 on the M5's CPU, on the audio with Parapper's silence:
 
 | Model | Device | p50 latency | p90 latency | RTFx |
 |---|---|---|---|---|
-| `kanaria-v1.0`, greedy | Apple M5 | 0.051 s | 0.072 s | 178 |
-| `kanaria-v1.0`, greedy | RTX 2080 | 0.099 s | 0.149 s | 91 |
-| `kanaria-v1.0`, beam search | Apple M5 | 0.076 s | 0.105 s | 118 |
-| `kanaria-v1.0`, beam search | RTX 2080 | 0.147 s | 0.222 s | 60 |
-| the example, FP32 models | Apple M5 | 0.155 s | 0.236 s | 57 |
-| the example, the INT8 encoder | Apple M5 | 0.141 s | 0.214 s | 63 |
+| `kanaria-v1.0`, greedy | Apple M5 | 0.058 s | 0.083 s | 156 |
+| `kanaria-v1.0`, greedy | RTX 2080 | 0.098 s | 0.148 s | 81 |
+| `kanaria-v1.0`, beam search | Apple M5 | 0.093 s | 0.128 s | 97 |
+| `kanaria-v1.0`, beam search | RTX 2080 | 0.153 s | 0.224 s | 56 |
+| the example, FP32 models | Apple M5 | 0.174 s | 0.266 s | 50 |
+| the example, the INT8 encoder | Apple M5 | 0.152 s | 0.229 s | 58 |

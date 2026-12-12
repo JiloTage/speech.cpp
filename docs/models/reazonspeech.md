@@ -75,11 +75,11 @@ the RTX 2080, and the RTFx the seconds of audio over the seconds they took, so t
 
 | Model | Type | File | CER | Memory, M5 | VRAM, RTX 2080 | RTFx, M5 / RTX 2080 |
 |---|---|---|---|---|---|---|
-| `reazonspeech-v2` | F16 | 1.24 GB | 9.85% / 5.36% | 1.33 GiB | 1.25 GiB | 50 / 30 |
-| `reazonspeech-v2` | Q8_0 | 0.66 GB | 9.85% / 5.37% | 0.79 GiB | 0.70 GiB | 72 / 34 |
-| `reazonspeech-v2` | Q6_K | 0.51 GB | 9.86% / 5.38% | 0.65 GiB | 0.57 GiB | 69 / 34 |
-| `reazonspeech-v2` | Q5_K | 0.43 GB | 9.91% / 5.38% | 0.58 GiB | 0.51 GiB | 69 / 32 |
-| `reazonspeech-v2` | Q4_K | 0.36 GB | 10.10% / 5.45% | 0.50 GiB | 0.42 GiB | 71 / 34 |
+| `reazonspeech-v2` | F16 | 1.24 GB | 9.85% / 5.36% | 1.35 GiB | 1.25 GiB | 38 / 24 |
+| `reazonspeech-v2` | Q8_0 | 0.66 GB | 9.85% / 5.37% | 0.81 GiB | 0.71 GiB | 50 / 31 |
+| `reazonspeech-v2` | Q6_K | 0.51 GB | 9.86% / 5.38% | 0.67 GiB | 0.58 GiB | 56 / 29 |
+| `reazonspeech-v2` | Q5_K | 0.43 GB | 9.91% / 5.38% | 0.60 GiB | 0.51 GiB | 47 / 33 |
+| `reazonspeech-v2` | Q4_K | 0.36 GB | 10.10% / 5.45% | 0.53 GiB | 0.43 GiB | 52 / 29 |
 
 ## Speed
 
@@ -88,7 +88,7 @@ fetches:
 
 | Model | Device | p50 latency | p90 latency | RTFx |
 |---|---|---|---|---|
-| `reazonspeech-v2`, beam search | Apple M5 | 0.049 s | 0.082 s | 71 |
-| `reazonspeech-v2`, beam search | RTX 2080 | 0.096 s | 0.183 s | 35 |
-| `reazonspeech-v2`, greedy | Apple M5 | 0.032 s | 0.047 s | 113 |
-| `reazonspeech-v2`, greedy | RTX 2080 | 0.048 s | 0.087 s | 69 |
+| `reazonspeech-v2`, beam search | Apple M5 | 0.073 s | 0.110 s | 50 |
+| `reazonspeech-v2`, beam search | RTX 2080 | 0.109 s | 0.188 s | 31 |
+| `reazonspeech-v2`, greedy | Apple M5 | 0.038 s | 0.058 s | 92 |
+| `reazonspeech-v2`, greedy | RTX 2080 | 0.042 s | 0.083 s | 65 |

@@ -182,7 +182,7 @@ speech_synthesize(request, on_audio, NULL);   /* on_audio receives the samples a
 |---|---|---|
 | `qwen3-asr-0.6b`, Q8_0 | 9.7% (7.5%) | 0.107 s / 0.081 s |
 | `qwen3-asr-1.7b`, Q8_0 | 7.5% (5.2%) | 0.257 s / 0.161 s |
-| `reazonspeech-v2`, Q8_0 | 9.9% (5.4%) | 0.049 s / 0.096 s |
+| `reazonspeech-v2`, Q8_0 | 9.9% (5.4%) | 0.073 s / 0.109 s |
 | `parakeet-tdt_ctc-0.6b-ja`, Q8_0 | 7.2% (3.9%) | 0.025 s / 0.047 s |
 | `parakeet-tdt-0.6b-v3`, F16 | FLEURS の英語で WER 8.8% | 0.050 s / 0.083 s |
 | `haas-ja-v1.0`, Q8_0 | 6.1% (3.9%) | 0.042 s / 0.097 s |
@@ -190,7 +190,7 @@ speech_synthesize(request, on_audio, NULL);   /* on_audio receives the samples a
 | `cohere-transcribe-2.0`, Q8_0 | 5.7% (3.5%) | 0.187 s / 0.325 s |
 | `cohere-transcribe-2.0-nano`, Q8_0 | 8.0% (5.0%) | 0.085 s / 0.159 s |
 | `klab-asr-v1.0`, Q8_0 | 6.1% (3.8%) | 0.035 s / 0.058 s |
-| `kanaria-v1.0`, Q8_0 | 6.3% (4.0%) | 0.051 s / 0.099 s |
+| `kanaria-v1.0`, Q8_0 | 6.3% (4.0%) | 0.058 s / 0.098 s |
 
 ## ドキュメント
 
