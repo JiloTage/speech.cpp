@@ -9,6 +9,8 @@
 #include "packed/src/dit.h"
 #undef irodori
 
+namespace packed_irodori { Kernels avx2_kernels(); }
+
 namespace irodori {
 namespace {
 namespace cpu = packed_irodori;
@@ -19,6 +21,11 @@ public:
         : threads_(threads), file_(path), kernels_(kernels), dit_(file_, kernels_), codec_(file_, kernels_) {
         file_.release();
         if (!dit_.meanflow() || codec_.reach() > margin) throw std::runtime_error("incompatible Irodori CPU model");
+    }
+
+    int first_frames() const override {
+        // Allow more time for the next decoder window on the narrower SIMD path.
+        return std::string(kernels_.name) == "avx2" ? 14 : 8;
     }
 
     std::vector<float> sample(const Conditions & c, std::vector<float> x, int frames, const std::vector<float> & times,
@@ -66,12 +73,18 @@ std::unique_ptr<PackedCpu> load_packed_cpu(const ModelFile & model, int threads,
     const std::string mode = value ? value : "off";
     if (mode == "off") return {};
     auto precision = cpu::Precision::F32;
-    if (mode == "auto") {
+    if (mode == "auto" || mode == "avx2") {
 #if defined(__x86_64__)
         __builtin_cpu_init();
-        if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-            !__builtin_cpu_supports("avx512vl")) {
-            std::fprintf(stderr, "Irodori: using ggml (no AVX-512)\n");
+        const bool wide = __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
+                          __builtin_cpu_supports("avx512vl");
+        if (mode == "avx2" || !wide) {
+            if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && __builtin_cpu_supports("f16c")) {
+                cpu::set_threads(threads);
+                std::fprintf(stderr, "Irodori: packed avx2 f32, %d threads\n", threads);
+                return std::make_unique<Packed>(model.path(), cpu::avx2_kernels(), threads, margin);
+            }
+            if (mode == "avx2") throw std::runtime_error("AVX2 requires AVX2, FMA and F16C");
             return {};
         }
         if (__builtin_cpu_supports("avx512vnni")) precision = cpu::Precision::Int8;

@@ -25,7 +25,9 @@ The image contains the SHA-256 checked Q8_0 model from the speech.cpp catalog.
 No inference request requires a model download. Use the model under its
 [terms](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF).
 The comparison stage runs the original CPU worker, ggml and the packed implementation
-in sequence. Without AVX-512, comparison forces the portable FP32 kernels while the deployed auto mode runs ggml. It prints the input, time and size of each chunk, end-to-end generation
+in sequence. On AVX2/FMA/F16C hosts it also checks the new kernels against the
+plain implementation and forces AVX2 for a separate run, even on AVX-512 hosts.
+The original worker uses portable FP32 on hosts without AVX-512. The test prints the input, time and size of each chunk, end-to-end generation
 rate (audio seconds per wall second) and a PCM hash. It checks repeatability within
 each engine, a continuation, cancellation and recovery. The HTTP test reports
 delivery gaps assuming playback starts immediately. It does not measure speaker
@@ -34,14 +36,17 @@ output, intelligibility or a user's perception of pauses.
 For a native build set `-DSPEECH_IRODORI_CPU=ON` with Linux GCC, CMake and patch.
 The runtime variable `SPEECH_IRODORI_CPU` defaults to `off` outside the image.
 The image sets `auto`, which selects INT8 on AVX-512 VNNI, then BF16 on AVX-512 BF16,
-then FP32 on AVX-512 F/BW/VL, otherwise ggml. Use `off` to compare ggml,
+then FP32 on AVX-512 F/BW/VL, then AVX2 with FMA and F16C, otherwise ggml.
+The AVX2 path expands Q8_0 to half precision at load time and accumulates in FP32.
+Use `avx2` to force this path, `off` to compare ggml,
 or `f32`, `bf16`, `int8` for explicit tests on compatible hardware.
 Check stderr for the actual selection. Only CPU v5 MF layout 5 Q8_0 or F16
 uses the new path. Packed weights add memory alongside the existing ggml model.
 Precision changes may change pronunciation and samples at the same seed.
 
-The first packed decoder window contains up to 320 ms of new audio, after sampling
-the first sentence. Subsequent windows use measured decode speed. Unplayed history
+The first packed decoder window contains up to 560 ms on AVX2 and 320 ms on AVX-512
+after sampling the first sentence. The larger AVX2 window trades some startup
+latency for more time to decode the next chunk. Subsequent windows use measured decode speed. Unplayed history
 is excluded from the playback budget. Shorter windows repeat more boundary work.
 A long first sentence can delay first audio, and a short first sentence may finish
 before continuation sampling catches up. Cancellation is cooperative between
@@ -63,7 +68,7 @@ npx wrangler secret put SPEECH_API_KEY
 Use a long random secret kept server-side. Before it is configured the Worker
 returns 503. Only authenticated GET /health and POST /v1/audio/speech reach the
 single named standard-4 instance. It sleeps after ten idle minutes and cannot
-access the public Internet. Startup includes loading and warming the model.
+access the public Internet. Startup loads the model with `--no-warmup`. The first request pays any lazy initialization cost.
 Both health checks and synthesis can start billable container usage.
 Set SPEECH_URL to the Worker origin and SPEECH_API_KEY in the environment
 of the test client, then run `python3 smoke.py`. For streaming send

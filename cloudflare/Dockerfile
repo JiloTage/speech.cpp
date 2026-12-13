@@ -13,6 +13,7 @@ RUN cmake -G Ninja -B build -DSPEECH_IRODORI_CPU=ON -DGGML_NATIVE=OFF -DGGML_CPU
     cmake --build build --target speech-cli irodori-window-check -j4 && build/irodori-window-check
 
 FROM build AS comparison
+RUN cmake --build build --target irodori-avx2-check -j4
 RUN g++ -std=c++17 -O2 -pthread -Dirodori=packed_irodori -Ibuild/packed/src checks/irodori-tts/packed-window.cpp build/libirodori-packed.a -o /check-window
 RUN cmake -S build/_deps/irodori_src-src -B reference-build -G Ninja && cmake --build reference-build --target irodori-cpu -j4
 COPY --from=weights /irodori-tts-v5-mf.gguf /models/irodori-tts-v5-mf.gguf
@@ -27,4 +28,4 @@ COPY --from=weights /irodori-tts-v5-mf.gguf /models/irodori-tts-v5-mf.gguf
 USER 1000:1000
 ENV SPEECH_IRODORI_CPU=auto
 EXPOSE 8080
-ENTRYPOINT ["speech","serve","/models/irodori-tts-v5-mf.gguf","--host","0.0.0.0","--port","8080","--device","cpu","--threads","4"]
+ENTRYPOINT ["speech","serve","/models/irodori-tts-v5-mf.gguf","--host","0.0.0.0","--port","8080","--device","cpu","--threads","4","--no-warmup"]

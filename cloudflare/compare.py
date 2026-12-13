@@ -59,7 +59,13 @@ def trial(p, label, sentence, cancel=False):
     return audio
 
 
-for mode in ("reference", "off", precision):
+modes = ["reference", "off", precision]
+if {"avx2", "fma", "f16c"} <= flags:
+    subprocess.run(["build/irodori-avx2-check"], check=True)
+    subprocess.run(["/check-window", model, "avx2"], check=True)
+    modes.append("avx2")
+
+for mode in modes:
     ref = mode == "reference"
     cmd = ["reference-build/irodori-cpu" if ref else "build/speech", "worker", model, "--threads", "4"]
     cmd += ["--precision", precision] if ref else ["--device", "cpu"]
@@ -72,7 +78,7 @@ for mode in ("reference", "off", precision):
             assert first == second
             for i in range(3):
                 assert trial(p, mode + "-repeat-" + str(i), text) == first
-            if mode == precision:
+            if mode in (precision, "avx2"):
                 trial(p, "continue", "こんにちは。今日は何をしましょうか。")
                 trial(p, "interrupt", "こんにちは。こちらは途中で停止するための長い文章です。", True)
                 assert trial(p, "resume", text) == first

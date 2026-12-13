@@ -31,6 +31,13 @@ add_library(irodori-packed STATIC
     ${src}/gguf.cpp ${src}/codec.cpp ${src}/dit.cpp ${src}/linear.cpp
     ${src}/parallel.cpp ${src}/stages.cpp ${src}/kernels/dispatch.cpp ${src}/kernels/plain.cpp)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set(avx2 src/families/irodori-tts/avx2.cpp src/families/irodori-tts/avx2-math.cpp)
+    target_sources(irodori-packed PRIVATE ${avx2})
+    set_source_files_properties(${avx2} PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c")
+    add_executable(irodori-avx2-check EXCLUDE_FROM_ALL checks/irodori-tts/avx2-check.cpp)
+    target_include_directories(irodori-avx2-check PRIVATE "${src}")
+    target_compile_definitions(irodori-avx2-check PRIVATE irodori=packed_irodori)
+    target_link_libraries(irodori-avx2-check PRIVATE irodori-packed)
     set(simd ${src}/kernels/avx512.cpp ${src}/kernels/avx512-products.cpp ${src}/kernels/avx512-pack.cpp)
     target_sources(irodori-packed PRIVATE ${simd})
     set_source_files_properties(${simd} PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vl;-mavx512bf16;-mavx512vnni;-mfma")

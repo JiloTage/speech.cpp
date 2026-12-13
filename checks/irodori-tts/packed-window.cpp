@@ -6,12 +6,15 @@
 #include <cstdio>
 #include <random>
 
+namespace irodori { Kernels avx2_kernels(); }
+
 int main(int argc, char ** argv) {
     using namespace irodori;
     if (argc != 3) return 2;
     set_threads(4);
     const Gguf model(argv[1]);
-    const auto kernels = select_kernels(parse_precision(argv[2]));
+    const bool avx2 = std::string(argv[2]) == "avx2";
+    const auto kernels = avx2 ? avx2_kernels() : select_kernels(parse_precision(argv[2]));
     const Codec codec(model, kernels);
     std::mt19937 rng(42);
     std::normal_distribution<float> normal;
@@ -21,7 +24,8 @@ int main(int argc, char ** argv) {
     const auto whole = codec.decode(latent);
     int cursor = 0;
     double worst = 0;
-    for (int n : {8, 24, 48, 7}) {
+    const int first = avx2 ? 14 : 8;
+    for (int n : {first, 32 - first, 48, 7}) {
         const int start = std::max(0, cursor - codec.reach());
         const int stop = std::min(frames, cursor + n + codec.reach());
         const auto piece = codec.decode(std::vector<float>(latent.begin() + start * codec.latent_dim(),

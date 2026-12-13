@@ -419,9 +419,9 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         int64_t skip = (int64_t) context * codec_.hop();
         bool stopped = false;
         WindowRule rule = window_rule(codec_.hop(), codec_.sample_rate(), codec_.decoder_margin());
-        // Send 320 ms first. A continuation also decodes its unplayed history, which must
+        // A continuation also decodes its unplayed history, which must
         // neither consume this first window nor count toward the listener's playback budget.
-        if (packed_) rule.first = 8;
+        if (packed_) rule.first = packed_->first_frames();
         codec_.decode(latent, skip + samples, [&](DecodeProgress p) {
             if (packed_ && p.frames_done == 0) return (int) std::min<int64_t>(p.frames_left, context + rule.first);
             if (packed_) p.audio_sent -= context * rule.frame_seconds;
