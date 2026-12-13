@@ -13,6 +13,7 @@
 #include "duration.h"
 #include "reference.h"
 #include "sampler.h"
+#include "packed.h"
 #include "text-cuts.h"
 #include "latent-encoder.h"
 #include "text-encoder.h"
@@ -107,7 +108,7 @@ struct Stats {
 class Synthesizer {
 public:
     /** The model at `model_path` on `backend`, its DiT attending as `attention` says or as attention_on() chooses. */
-    Synthesizer(const std::string & model_path, ggml_backend_t backend, std::optional<Attention> attention = std::nullopt);
+    Synthesizer(const std::string & model_path, ggml_backend_t backend, std::optional<Attention> attention = std::nullopt, int threads = 0);
     ~Synthesizer();
 
     /**
@@ -199,6 +200,7 @@ private:
 
     ggml_backend_t backend_;
     std::unique_ptr<ModelFile> model_;
+    std::unique_ptr<PackedCpu> packed_;
     Codec codec_;
     Tokenizer tokenizer_;
     TextEncoder text_;

@@ -1,0 +1,12 @@
+**/.git
+**/node_modules
+**/.wrangler
+**/.dev.vars*
+**/.env*
+**/build*
+models
+reference
+**/*.gguf
+**/*.wav
+**/*.pem
+**/*.key

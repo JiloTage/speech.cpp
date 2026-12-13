@@ -67,6 +67,8 @@ int next_window(const WindowRule & rule, const DecodeProgress & progress);
  * Semantic-DACVAE-Japanese-32dim, the codec of Irodori-TTS: 48 kHz audio and a 32-dimensional latent at
  * 25 frames a second. Every convolution is non-causal with symmetric padding.
  */
+class PackedCpu;
+
 class Codec {
 public:
     /** The codec of the model file `m`, which outlives it. */
@@ -104,7 +106,7 @@ public:
      * gives as it measures the decoding, the first included, each with enough frames around it that its samples are
      * those of decoding the whole latent at once, and passes each window's samples to `sink`.
      */
-    void decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink);
+    void decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink, PackedCpu * packed = nullptr);
 
     /** The frames on each side of a window that the encoder's receptive field reaches. */
     static constexpr int kEncoderMargin = 8;

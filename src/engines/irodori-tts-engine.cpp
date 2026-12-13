@@ -32,7 +32,7 @@ constexpr int kWarmUpSteps = 2;
 
 class IrodoriTtsEngine : public Engine {
 public:
-    IrodoriTtsEngine(const std::string & path, ggml_backend_t backend) : synth_(path, backend) {
+    IrodoriTtsEngine(const std::string & path, ggml_backend_t backend, int threads) : synth_(path, backend, std::nullopt, threads) {
         if (synth_.has_null_speaker()) voices_.emplace(kNoReference, irodori::Voice{});
     }
 
@@ -256,8 +256,8 @@ FamilyInfo describe_irodori_tts(const std::shared_ptr<const ModelFile> & file) {
     return info;
 }
 
-std::unique_ptr<Engine> load_irodori_tts(const std::string & path, ggml_backend_t backend, int) {
-    return std::make_unique<IrodoriTtsEngine>(path, backend);
+std::unique_ptr<Engine> load_irodori_tts(const std::string & path, ggml_backend_t backend, int threads) {
+    return std::make_unique<IrodoriTtsEngine>(path, backend, threads);
 }
 
 void make_irodori_tts_voice(const std::string & model_path, const VoiceRecipe & recipe, const std::string & voice_path, ggml_backend_t backend) {

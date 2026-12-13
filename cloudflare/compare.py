@@ -1,0 +1,79 @@
+"""Compare both engines with the same weights, settings and CPU allocation."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+model = "/models/irodori-tts-v5-mf.gguf"
+text = "明日の東京は晴れです。"
+flags = set(Path("/proc/cpuinfo").read_text().split())
+precision = "f32"
+if {"avx512f", "avx512bw", "avx512vl"} <= flags:
+    if "avx512_vnni" in flags:
+        precision = "int8"
+    elif "avx512_bf16" in flags:
+        precision = "bf16"
+print("precision", precision, flush=True)
+
+
+def receive(p):
+    line = p.stdout.readline()
+    if not line:
+        raise RuntimeError(f"worker exited: {p.poll()}")
+    msg = json.loads(line)
+    if msg["type"] == "error":
+        raise RuntimeError(msg)
+    return msg
+
+
+def trial(p, label, sentence, cancel=False):
+    request = dict(type="synthesize", id=label, text=sentence, voice="none", seed=42, steps=4)
+    start = time.monotonic()
+    print(json.dumps(request), file=p.stdin, flush=True)
+    audio = bytearray()
+    chunks = []
+    while True:
+        msg = receive(p)
+        elapsed = time.monotonic() - start
+        assert msg["id"] == label, msg["id"]
+        if msg["type"] == "chunk":
+            data = base64.b64decode(msg["pcm"], validate=True)
+            assert len(data) and len(data) % 2 == 0
+            chunks.append([round(elapsed, 5), len(data)])
+            audio.extend(data)
+            if cancel and len(chunks) == 1:
+                print(json.dumps(dict(type="cancel", id=label)), file=p.stdin, flush=True)
+        if msg["type"] in ("end", "cancelled"):
+            break
+    assert msg["type"] == ("cancelled" if cancel else "end"), msg
+    assert chunks and any(audio)
+    if not cancel:
+        assert len(audio) == msg["samples"] * 2, msg
+    duration = len(audio) / 96000
+    print(json.dumps(dict(label=label, text=sentence, chunks=chunks, seconds=duration,
+                          elapsed=elapsed, rtfx=duration/elapsed, sha256=hashlib.sha256(audio).hexdigest(),
+                          terminal=msg), ensure_ascii=False), flush=True)
+    return audio
+
+
+for mode in ("reference", "off", precision):
+    ref = mode == "reference"
+    cmd = ["reference-build/irodori-cpu" if ref else "build/speech", "worker", model, "--threads", "4"]
+    cmd += ["--precision", precision] if ref else ["--device", "cpu"]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                          env=dict(os.environ, SPEECH_IRODORI_CPU=mode)) as p:
+        try:
+            assert receive(p)["type"] == "ready"
+            first = trial(p, mode + "-first", text)
+            second = trial(p, mode + "-repeat", text)
+            assert first == second
+            if mode == precision:
+                trial(p, "continue", "こんにちは。今日は何をしましょうか。")
+                trial(p, "interrupt", "こんにちは。こちらは途中で停止するための長い文章です。", True)
+                assert trial(p, "resume", text) == first
+        finally:
+            p.stdin.close()
+            p.wait(timeout=20)

@@ -1,4 +1,5 @@
 #include "codec.h"
+#include "packed.h"
 
 #include <algorithm>
 #include <chrono>
@@ -230,7 +231,7 @@ int next_window(const WindowRule & rule, const DecodeProgress & p) {
     return floor_takes < rule.floor * rule.frame_seconds ? rule.floor : most;
 }
 
-void Codec::decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink) {
+void Codec::decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink, PackedCpu * packed) {
     using Clock = std::chrono::steady_clock;
     const int64_t frames = (int64_t) latent.size() / latent_dim_;
     const int64_t needed = std::min(frames, (samples + hop_ - 1) / hop_);
@@ -254,11 +255,17 @@ void Codec::decode(const std::vector<float> & latent, int64_t samples, const Win
             from = std::max<int64_t>(0, to - kDecoderLeastFrames);
         }
         const Clock::time_point start = Clock::now();
-        Graph g;
-        ggml_tensor * out = build_decoder(g, std::vector<float>(latent.begin() + from * latent_dim_, latent.begin() + to * latent_dim_));
-        g.output(out);
-        g.compute(backend_, allocr_);
-        const std::vector<float> audio = Graph::read(out);
+        const std::vector<float> input(latent.begin() + from * latent_dim_, latent.begin() + to * latent_dim_);
+        std::vector<float> audio;
+        if (packed) {
+            audio = packed->decode(input);
+        } else {
+            Graph g;
+            ggml_tensor * out = build_decoder(g, input);
+            g.output(out);
+            g.compute(backend_, allocr_);
+            audio = Graph::read(out);
+        }
         const double took = std::chrono::duration<double>(Clock::now() - start).count();
         progress.seconds_per_frame = next_estimate(progress.seconds_per_frame, took / (double) (to - from));
         const int64_t first = (a - from) * hop_, count = std::min((b - a) * hop_, samples - emitted);

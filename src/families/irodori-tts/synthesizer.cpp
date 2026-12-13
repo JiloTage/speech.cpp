@@ -79,7 +79,7 @@ WindowRule Synthesizer::window_rule(int hop, int sample_rate, int margin) {
     return {12, 24, 48, margin, (double) hop / sample_rate, 0.1};
 }
 
-Synthesizer::Synthesizer(const std::string & model_path, ggml_backend_t backend, std::optional<Attention> attention)
+Synthesizer::Synthesizer(const std::string & model_path, ggml_backend_t backend, std::optional<Attention> attention, int threads)
     : backend_(backend),
       model_(std::make_unique<ModelFile>(model_path, backend, model_layout)),
       codec_(*model_, backend),
@@ -92,6 +92,15 @@ Synthesizer::Synthesizer(const std::string & model_path, ggml_backend_t backend,
       sampler_(dit_, *model_, backend),
       reference_(*model_),
       tail_(*model_) {
+#ifdef SPEECH_IRODORI_CPU
+    if (threads > 0 && has_prefix() && dit_.meanflow() && model_->layout_version() == 5 &&
+        ggml_backend_dev_type(ggml_backend_get_device(backend)) == GGML_BACKEND_DEVICE_TYPE_CPU) {
+        const auto type = read_identity(*model_).weight_type;
+        if (type == "Q8_0" || type == "F16") packed_ = load_packed_cpu(*model_, threads, codec_.decoder_margin());
+    }
+#else
+    (void) threads;
+#endif
     if (has_prefix()) prefix_.emplace(*model_, "prefix");
     allocr_ = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend_));
 }
@@ -386,7 +395,11 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         // The first pass reports its progress, before any audio; a later one only asks whether to stop.
         const std::function<bool(double)> progress =
             first ? r.progress : std::function<bool(double)>([&](double) { return !(r.stopped && r.stopped()); });
-        x = sampler_.sample(c, std::move(noise), frames, k.steps, k.guidance, progress);
+        if (packed_) {
+            x = packed_->sample(c, std::move(noise), frames, sampler_.schedule(k.steps), progress);
+        } else {
+            x = sampler_.sample(c, std::move(noise), frames, k.steps, k.guidance, progress);
+        }
     }
     if (x.empty()) return {};
     int64_t samples = piece.length.samples;
@@ -403,8 +416,15 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         latent.insert(latent.end(), x.begin(), x.end());
         int64_t skip = (int64_t) context * codec_.hop();
         bool stopped = false;
-        const WindowRule rule = window_rule(codec_.hop(), codec_.sample_rate(), codec_.decoder_margin());
-        codec_.decode(latent, skip + samples, [&](const DecodeProgress & p) { return next_window(rule, p); }, [&](const float * s, size_t n) {
+        WindowRule rule = window_rule(codec_.hop(), codec_.sample_rate(), codec_.decoder_margin());
+        // Send 320 ms first. A continuation also decodes its unplayed history, which must
+        // neither consume this first window nor count toward the listener's playback budget.
+        if (packed_) rule.first = 8;
+        codec_.decode(latent, skip + samples, [&](DecodeProgress p) {
+            if (packed_ && p.frames_done == 0) return (int) std::min<int64_t>(p.frames_left, context + rule.first);
+            if (packed_) p.audio_sent -= context * rule.frame_seconds;
+            return next_window(rule, p);
+        }, [&](const float * s, size_t n) {
             const size_t skipped = (size_t) std::min<int64_t>(skip, (int64_t) n);
             skip -= (int64_t) skipped;
             if (skipped == n) return true;
@@ -412,7 +432,7 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
             st.samples += n - skipped;
             stopped = !sink(s + skipped, n - skipped);
             return !stopped;
-        });
+        }, packed_.get());
         if (stopped) return {};
     }
     st.frames += frames;

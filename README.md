@@ -1,3 +1,5 @@
+> **Fork for Cloudflare Containers** — [Build, test and run streaming Irodori v5 Small MF on CPU](cloudflare/README.md)
+
 <p align="center"><img src="docs/images/banner.png" alt="speech.cpp" width="768"></p>
 
 <p align="center">

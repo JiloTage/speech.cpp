@@ -302,6 +302,11 @@ speech_family(haru
 # The C API, include/speech.h, twice: static for the executables, so that each stays one file, and shared as
 # libspeech for bindings and other programs. On Windows the two would both write speech.lib, the static one as
 # the library and the shared one as its import library, hence speech-static. The table of families in
+option(SPEECH_IRODORI_CPU "Build packed Irodori v5 MF CPU inference on Linux" OFF)
+if(SPEECH_IRODORI_CPU)
+    include(cmake/irodori-cpu.cmake)
+endif()
+
 # src/api/speech.cpp holds the line of each family the build takes, which SPEECH_FAMILY_<FAMILY> marks.
 set(SPEECH_SOURCES src/api/speech.cpp src/api/info.cpp src/api/request.cpp src/api/detection.cpp src/api/diarization.cpp src/api/enhancement.cpp src/api/dialogue.cpp src/api/voice.cpp)
 set(SPEECH_FAMILY_LIBRARIES "")

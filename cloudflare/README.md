@@ -1,0 +1,74 @@
+# Streaming Irodori v5 Small MF on Cloudflare Containers
+
+This fork keeps speech.cpp's server, request validation, voice handling, length prediction,
+continuations, cancellation and PCM sink. The Linux build can load the packed DiT and
+decoder from [irodori-cpu](https://github.com/nyosegawa/irodori-cpu/tree/0a6682ba966c2331b38c477e4624da4b025a5b9c)
+(Apache-2.0). The build pins and verifies the source archive, patches attention for
+speech history and isolates the CPU code in a separate namespace. Its thread setting
+is local to the calling thread. The rest of the library keeps the original ggml path.
+
+## Build and test on Linux amd64
+
+From a checkout with submodules initialized, run:
+
+```sh
+git submodule update --init ggml
+docker build --platform linux/amd64 -f cloudflare/Dockerfile -t speech .
+docker run --rm --cpus=4 --memory=12g -p 127.0.0.1:8080:8080 speech
+# In another terminal
+python3 cloudflare/smoke.py
+docker build --platform linux/amd64 -f cloudflare/Dockerfile --target comparison -t compare .
+docker run --rm --network none --cpus=4 --memory=12g compare
+```
+
+The image contains the SHA-256 checked Q8_0 model from the speech.cpp catalog.
+No inference request requires a model download. Use the model under its
+[terms](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF).
+The comparison stage runs the original CPU worker, ggml and the packed implementation
+in sequence. Without AVX-512, comparison forces the portable FP32 kernels while the deployed auto mode runs ggml. It prints the input, time and size of each chunk, end-to-end generation
+rate (audio seconds per wall second) and a PCM hash. It checks repeatability within
+each engine, a continuation, cancellation and recovery. The HTTP test reports
+delivery gaps assuming playback starts immediately. It does not measure speaker
+output, intelligibility or a user's perception of pauses.
+
+For a native build set `-DSPEECH_IRODORI_CPU=ON` with Linux GCC, CMake and patch.
+The runtime variable `SPEECH_IRODORI_CPU` defaults to `off` outside the image.
+The image sets `auto`, which selects INT8 on AVX-512 VNNI, then BF16 on AVX-512 BF16,
+then FP32 on AVX-512 F/BW/VL, otherwise ggml. Use `off` to compare ggml,
+or `f32`, `bf16`, `int8` for explicit tests on compatible hardware.
+Check stderr for the actual selection. Only CPU v5 MF layout 5 Q8_0 or F16
+uses the new path. Packed weights add memory alongside the existing ggml model.
+Precision changes may change pronunciation and samples at the same seed.
+
+The first packed decoder window contains up to 320 ms of new audio, after sampling
+the first sentence. Subsequent windows use measured decode speed. Unplayed history
+is excluded from the playback budget. Shorter windows repeat more boundary work.
+A long first sentence can delay first audio, and a short first sentence may finish
+before continuation sampling catches up. Cancellation is cooperative between
+sampling steps and output windows.
+
+## Deploy
+
+Use Workers Paid with Containers enabled and Docker running. Select the intended
+account with CLOUDFLARE_ACCOUNT_ID. From cloudflare/ run:
+
+```sh
+npm ci
+npm test
+npx wrangler deploy --dry-run --containers-rollout none
+npm run deploy
+npx wrangler secret put SPEECH_API_KEY
+```
+
+Use a long random secret kept server-side. Before it is configured the Worker
+returns 503. Only authenticated GET /health and POST /v1/audio/speech reach the
+single named standard-4 instance. It sleeps after ten idle minutes and cannot
+access the public Internet. Startup includes loading and warming the model.
+Both health checks and synthesis can start billable container usage.
+Set SPEECH_URL to the Worker origin and SPEECH_API_KEY in the environment
+of the test client, then run `python3 smoke.py`. For streaming send
+`{"input":"明日の東京は晴れです。","voice":"none","response_format":"pcm","seed":42,"steps":4}`
+with Content-Type application/json and Authorization Bearer authentication.
+Audio is 48 kHz signed 16-bit little-endian mono. The Worker forwards the
+response stream without waiting for a complete WAV. Keep the token out of browser code.
+The Worker does not expose administrative routes or store recordings.
