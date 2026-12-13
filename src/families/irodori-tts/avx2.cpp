@@ -5,7 +5,6 @@
 #include <immintrin.h>
 
 #include <algorithm>
-#include <cstring>
 #include <memory>
 #include <stdexcept>
 
@@ -15,6 +14,7 @@ void avx2_math(Kernels &);
 namespace {
 constexpr int width = 16;
 constexpr int rows = 6;
+constexpr int linear_rows = 96;
 
 // Dequantize eight output channels together, transposing 8 x 8 halfs so
 // stores are contiguous even when an input row spans many cache lines.
@@ -101,20 +101,52 @@ template<class W> inline __m256 load(const W * p) {
     else return _mm256_loadu_ps(p);
 }
 
+template<int N, class W>
+inline void accumulate(const float * x, const W * w, int64_t stride, int64_t count, __m256 (&lo)[N], __m256 (&hi)[N]) {
+    for (int64_t i = 0; i < count; ++i) {
+        const __m256 a = load(w + i * width), b = load(w + i * width + 8);
+        for (int r = 0; r < N; ++r) {
+            const __m256 v = _mm256_broadcast_ss(x + r * stride + i);
+            lo[r] = _mm256_fmadd_ps(v, a, lo[r]);
+            hi[r] = _mm256_fmadd_ps(v, b, hi[r]);
+        }
+    }
+}
+
+// Reuse a strip of weights (12 KiB for half weights) across six-row tiles.
+// Partial sums stay in float until the entire input has been consumed.
+template<class W>
+void linear(const float * x, int64_t t, const W * w, int64_t channels, float * y, int64_t pitch, const float * bias) {
+    constexpr int depth = 384;
+    alignas(32) float tmp[linear_rows * width] = {};
+    for (int64_t k = 0; k < channels; k += depth) {
+        const int64_t limit = std::min(channels, k + depth);
+        for (int64_t i = 0; i < t; i += rows) {
+            float * z = tmp + i * width;
+            __m256 lo[rows], hi[rows];
+            for (int r = 0; r < rows; ++r) {
+                lo[r] = _mm256_load_ps(z + r * width);
+                hi[r] = _mm256_load_ps(z + r * width + 8);
+            }
+            accumulate(x + i * channels + k, w + k * width, channels, limit - k, lo, hi);
+            for (int r = 0; r < rows; ++r) {
+                _mm256_store_ps(z + r * width, lo[r]);
+                _mm256_store_ps(z + r * width + 8, hi[r]);
+            }
+        }
+    }
+    for (int64_t i = 0; i < t; ++i) {
+        for (int r = 0; r < width; ++r) y[i * pitch + r] = tmp[i * width + r] + bias[r];
+    }
+}
+
 // Accumulate one tap. Use identical arithmetic for partial tiles so a decoder
 // window starting on a different row yields the same samples at its boundaries.
 template<int N, class W>
 inline void tile(const float * x, const W * w, int64_t channels, float * y, int64_t pitch, int valid) {
     __m256 lo[N], hi[N];
     for (int r = 0; r < N; ++r) lo[r] = hi[r] = _mm256_setzero_ps();
-    for (int64_t i = 0; i < channels; ++i) {
-        const __m256 a = load(w + i * width), b = load(w + i * width + 8);
-        for (int r = 0; r < N; ++r) {
-            const __m256 v = _mm256_broadcast_ss(x + r * channels + i);
-            lo[r] = _mm256_fmadd_ps(v, a, lo[r]);
-            hi[r] = _mm256_fmadd_ps(v, b, hi[r]);
-        }
-    }
+    accumulate(x, w, channels, channels, lo, hi);
     for (int r = 0; r < N; ++r) {
         float * out = y + r * pitch;
         if (valid == width) {
@@ -134,19 +166,24 @@ void products(const float * x, int64_t t, const Packed & w, const float * bias, 
     const int64_t panels = (w.out + width - 1) / width;
     const int64_t stride = up ? step : 1;
     const int64_t pad = up ? step / 2 : (w.k - 1) * step / 2;
-    const int64_t block = w.in <= 128 ? 192 : 48;
+    const bool projection = !up && !add && w.k == 1 && w.in >= 1024;
+    const int64_t block = projection ? linear_rows : (w.in <= 192 ? 192 : 48);
     const int64_t groups = (t + block - 1) / block;
-    // Separate writers in time on long codec layers. Adjacent 16-float
-    // panels can otherwise share a cache line on every output row.
-    const bool by_time = groups >= threads();
     auto run = [&](int64_t task) {
-        if (by_time) task = task % groups * panels * stride + task / groups;
         const int64_t panel = task % panels, col = panel * width;
         const int valid = (int) std::min<int64_t>(width, w.out - col);
         const int64_t phase = task / panels % stride;
-        const int64_t start = task / panels / stride * block, end = std::min(start + block, t);
+        int64_t start = task / panels / stride * block;
+        const int64_t end = std::min(start + block, t);
         const int64_t pitch = stride * w.out;
         float * dst = y + phase * w.out + col;
+        if (projection && valid == width && end - start >= rows) {
+            const auto * weights = static_cast<const W *>(w.values) + panel * w.in * width;
+            const int64_t n = (end - start) / rows * rows;
+            linear(x + start * w.in, n, weights, w.in, dst + start * pitch, pitch, bias + col);
+            if (start + n == end) return;
+            start += n;
+        }
         for (int64_t i = start; i < end; ++i) {
             float * row = dst + i * pitch;
             if (add) {
@@ -160,10 +197,28 @@ void products(const float * x, int64_t t, const Packed & w, const float * bias, 
             int64_t i = first;
             for (; i + rows <= last; i += rows)
                 tile<rows>(x + (i + delta) * w.in, weights, w.in, dst + i * pitch, pitch, valid);
-            for (; i < last; ++i)
-                tile<1>(x + (i + delta) * w.in, weights, w.in, dst + i * pitch, pitch, valid);
+            // Reuse the weights across the remaining rows, too. Padding the
+            // input to six would read past the end of a window.
+            if (i >= last) continue;
+            const float * in = x + (i + delta) * w.in;
+            float * out = dst + i * pitch;
+            switch (last - i) {
+                case 5: tile<5>(in, weights, w.in, out, pitch, valid); break;
+                case 4: tile<4>(in, weights, w.in, out, pitch, valid); break;
+                case 3: tile<3>(in, weights, w.in, out, pitch, valid); break;
+                case 2: tile<2>(in, weights, w.in, out, pitch, valid); break;
+                case 1: tile<1>(in, weights, w.in, out, pitch, valid); break;
+            }
         }
     };
+    // Assign whole time ranges when there are enough to occupy the
+    // workers. This reuses input rows and avoids sharing output cache lines.
+    if (panels > 1 && groups >= threads()) {
+        parallel_for(groups, [&](int64_t g) {
+            for (int64_t j = 0; j < stride * panels; ++j) run(g * stride * panels + j);
+        });
+        return;
+    }
     const auto jobs = groups * panels * stride;
     if (t * w.in * w.out * w.k >= 65536) parallel_for(jobs, run);
     else for (int64_t i = 0; i < jobs; ++i) run(i);

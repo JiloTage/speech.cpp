@@ -158,6 +158,28 @@ int main() {
             ok &= compare(run(plain, format, s), run(fast, format, s));
         }
     }
+    // Exercise a partial depth strip, a partial output panel and a row
+    // remainders. Split each projection at row 96 and require identical sums
+    // when the same frames go through the one-row path.
+    for (Format format : {Format::F16, Format::F32}) {
+        constexpr int in = 1031, out = 35, frames = 107;
+        auto projection = [&](const Kernels & k, bool separate) {
+            std::mt19937 rng(43);
+            Weight w(k, rng, format, in, out, 1);
+            Values x = samples(rng, frames * in), b = samples(rng, out, 0.1f), y(frames * out, NAN);
+            const int step = separate ? 1 : frames;
+            for (int i = 0; i < frames; i += step)
+                k.conv1d(x.data() + i * in, step, w.packed, b.data(), 1, y.data() + i * out);
+            return Result{"projection", std::move(y)};
+        };
+        const auto actual = projection(fast, false);
+        ok &= compare({projection(plain, false)}, {actual});
+        if (actual.values != projection(fast, true).values) {
+            std::fprintf(stderr, "projection changed when split into individual rows\n");
+            ok = false;
+        }
+        ok &= compare(run(plain, format, {773, 19, 21}), run(fast, format, {773, 19, 21}));
+    }
     // Two complete panels and a tail, with distinct scales and signs in each block.
     std::vector<Q8Block> blocks(37 * 2);
     int index = 0;
