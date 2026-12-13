@@ -16,7 +16,7 @@ for attempt in range(90):
         break
     except urllib.error.HTTPError:
         raise
-    except urllib.error.URLError:
+    except (urllib.error.URLError, ConnectionError):
         if attempt == 89:
             raise
         time.sleep(1)

@@ -20,13 +20,15 @@ jobs:
           node-version: 22
       - working-directory: cloudflare
         run: npm ci && npm test && npx wrangler deploy --dry-run --containers-rollout none
-      - run: docker build --progress=plain -f cloudflare/Dockerfile -t speech .
+      - id: image
+        run: docker build --progress=plain -f cloudflare/Dockerfile -t speech .
       - name: Exercise the image over HTTP
         run: |
           docker run -d --cpus=4 --memory=12g -p 127.0.0.1:8080:8080 --name tts speech
           trap 'docker logs tts && docker rm -f tts' EXIT
           python3 cloudflare/smoke.py
       - name: Compare with ggml and the pinned irodori-cpu worker
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: |
           docker build --target comparison -f cloudflare/Dockerfile -t compare .
           docker run --network none --cpus=4 --memory=12g compare
