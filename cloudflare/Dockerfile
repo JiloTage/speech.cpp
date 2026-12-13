@@ -13,6 +13,7 @@ RUN cmake -G Ninja -B build -DSPEECH_IRODORI_CPU=ON -DGGML_NATIVE=OFF -DGGML_CPU
     cmake --build build --target speech-cli irodori-window-check -j4 && build/irodori-window-check
 
 FROM build AS comparison
+RUN g++ -std=c++17 -O2 -pthread -Dirodori=packed_irodori -Ibuild/packed/src checks/irodori-tts/packed-window.cpp build/libirodori-packed.a -o /check-window
 RUN cmake -S build/_deps/irodori_src-src -B reference-build -G Ninja && cmake --build reference-build --target irodori-cpu -j4
 COPY --from=weights /irodori-tts-v5-mf.gguf /models/irodori-tts-v5-mf.gguf
 ENTRYPOINT ["python3","cloudflare/compare.py"]

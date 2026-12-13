@@ -8,8 +8,7 @@ FetchContent_Declare(irodori_src
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(irodori_src)
 set(cpu_dir "${CMAKE_CURRENT_BINARY_DIR}/packed")
-set(prefix_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/irodori-prefix.patch")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${prefix_patch}")
+
 file(MAKE_DIRECTORY "${cpu_dir}")
 file(GLOB_RECURSE sources RELATIVE "${irodori_src_SOURCE_DIR}" "${irodori_src_SOURCE_DIR}/src/*.cpp" "${irodori_src_SOURCE_DIR}/src/*.h")
 foreach(source IN LISTS sources)
@@ -18,11 +17,15 @@ foreach(source IN LISTS sources)
     string(REPLACE "int g_threads = 0;" "thread_local int g_threads = 0;" content "${content}")
     file(WRITE "${cpu_dir}/${source}" "${content}")
 endforeach()
-execute_process(COMMAND "${PATCH_EXECUTABLE}" -p1 --batch -i "${prefix_patch}"
-                WORKING_DIRECTORY "${cpu_dir}" RESULT_VARIABLE failed)
-if(failed)
-    message(FATAL_ERROR "Cannot apply Irodori continuation support")
-endif()
+foreach(change prefix window)
+    set(file "${CMAKE_CURRENT_SOURCE_DIR}/cmake/irodori-${change}.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+    execute_process(COMMAND "${PATCH_EXECUTABLE}" -p1 --batch -i "${file}"
+                    WORKING_DIRECTORY "${cpu_dir}" RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "Cannot apply Irodori ${change} support")
+    endif()
+endforeach()
 set(src "${cpu_dir}/src")
 add_library(irodori-packed STATIC
     ${src}/gguf.cpp ${src}/codec.cpp ${src}/dit.cpp ${src}/linear.cpp

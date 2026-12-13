@@ -70,6 +70,8 @@ for mode in ("reference", "off", precision):
             first = trial(p, mode + "-first", text)
             second = trial(p, mode + "-repeat", text)
             assert first == second
+            for i in range(3):
+                assert trial(p, mode + "-repeat-" + str(i), text) == first
             if mode == precision:
                 trial(p, "continue", "こんにちは。今日は何をしましょうか。")
                 trial(p, "interrupt", "こんにちは。こちらは途中で停止するための長い文章です。", True)
@@ -77,3 +79,5 @@ for mode in ("reference", "off", precision):
         finally:
             p.stdin.close()
             p.wait(timeout=20)
+
+subprocess.run(["/check-window", model, precision], check=True)

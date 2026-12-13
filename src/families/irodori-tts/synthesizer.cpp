@@ -411,7 +411,9 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         Timer t{st.codec};
         // The runtime decodes a continuation after the last second of its history, which the decoder's receptive field
         // reaches, and leaves that second out of the audio.
-        const int context = continuation ? std::min((int) (history.size() / latent_dim), (int) model_->u32("irodori-tts.prefix.decode_frames")) : 0;
+        int context = continuation ? std::min((int) (history.size() / latent_dim), (int) model_->u32("irodori-tts.prefix.decode_frames")) : 0;
+        // History outside the decoder receptive field cannot affect the new waveform.
+        if (packed_) context = std::min(context, codec_.decoder_margin());
         std::vector<float> latent(history.end() - (std::ptrdiff_t) context * latent_dim, history.end());
         latent.insert(latent.end(), x.begin(), x.end());
         int64_t skip = (int64_t) context * codec_.hop();

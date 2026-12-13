@@ -47,9 +47,9 @@ public:
         return x;
     }
 
-    std::vector<float> decode(const std::vector<float> & latent) override {
+    std::vector<float> decode(const std::vector<float> & latent, int64_t begin, int64_t frames) override {
         cpu::set_threads(threads_);
-        return codec_.decode(latent);
+        return codec_.decode(latent, nullptr, begin, frames);
     }
 
 private:

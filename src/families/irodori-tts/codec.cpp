@@ -258,7 +258,7 @@ void Codec::decode(const std::vector<float> & latent, int64_t samples, const Win
         const std::vector<float> input(latent.begin() + from * latent_dim_, latent.begin() + to * latent_dim_);
         std::vector<float> audio;
         if (packed) {
-            audio = packed->decode(input);
+            audio = packed->decode(input, a - from, window);
         } else {
             Graph g;
             ggml_tensor * out = build_decoder(g, input);
@@ -268,7 +268,7 @@ void Codec::decode(const std::vector<float> & latent, int64_t samples, const Win
         }
         const double took = std::chrono::duration<double>(Clock::now() - start).count();
         progress.seconds_per_frame = next_estimate(progress.seconds_per_frame, took / (double) (to - from));
-        const int64_t first = (a - from) * hop_, count = std::min((b - a) * hop_, samples - emitted);
+        const int64_t first = packed ? 0 : (a - from) * hop_, count = std::min((b - a) * hop_, samples - emitted);
         emitted += count;
         if (a == 0) first_sent = Clock::now();
         progress.audio_sent += (double) count / sample_rate_;
