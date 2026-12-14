@@ -356,7 +356,7 @@ std::vector<Synthesizer::Piece> Synthesizer::plan(const Request & r, const Check
 }
 
 std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const Voice & voice, const Piece & piece,
-                                     const std::vector<float> & preceding, bool first, int following, Playback & playback, Stats & st) {
+                                     const std::vector<float> & preceding, bool first, const AudioSink & sink, Stats & st) {
     const int latent_dim = codec_.latent_dim();
     const WindowRule rule = window_rule(codec_.hop(), codec_.sample_rate(), codec_.decoder_margin());
     const bool continuation = !preceding.empty();
@@ -399,18 +399,11 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
                                      std::to_string(m) + " are wanted");
         }
         if (k.guidance.speaker_noise) c.speaker_noise = speaker_noise(speaker_draw, voice.speaker);
-        // Only the first pass reports progress to the caller. The next one's
-        // progress tells us when a short opening can safely start playing.
+        // After the first pass the caller only needs cancellation checks.
         auto progress = r.progress;
-        if (!first) {
-            progress = [&, start = std::chrono::steady_clock::now()](double done) {
-                if (r.stopped && r.stopped()) return false;
-                const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-                return playback.advance(done, elapsed, st.codec, rule.margin);
-            };
-        }
+        if (!first) progress = [&](double) { return !(r.stopped && r.stopped()); };
         if (packed_) {
-            x = packed_->sample(c, std::move(noise), frames, sampler_.schedule(k.steps), progress, playback.holding());
+            x = packed_->sample(c, std::move(noise), frames, sampler_.schedule(k.steps), progress);
         } else {
             x = sampler_.sample(c, std::move(noise), frames, k.steps, k.guidance, progress);
         }
@@ -434,9 +427,8 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         // history as convolution input without reconstructing discarded samples.
         const int begin = packed_ ? context : 0;
         int64_t skip = (int64_t) (context - begin) * codec_.hop();
-        const int64_t audible = (samples + codec_.hop() - 1) / codec_.hop();
         // A continuation competes with audio already playing.
-        const PackedWindows windows(rule, first && packed_ ? packed_->first_frames() : 8, audible, following, k.steps);
+        const PackedWindows windows(rule, first && packed_ ? packed_->first_frames() : 8);
         bool stopped = false;
         codec_.decode(latent, skip + samples, [&](DecodeProgress p) {
             return packed_ ? windows.next(p) : next_window(rule, p);
@@ -444,12 +436,7 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
             const size_t skipped = (size_t) std::min<int64_t>(skip, (int64_t) n);
             skip -= (int64_t) skipped;
             if (skipped == n) return true;
-            if (packed_ && windows.hold) {
-                playback.hold(s + skipped, n - skipped);
-                stopped = r.stopped && r.stopped();
-            } else {
-                stopped = !playback.send(s + skipped, n - skipped);
-            }
+            stopped = !sink(s + skipped, n - skipped);
             return !stopped;
         }, packed_.get(), begin);
         if (stopped) return {};
@@ -466,16 +453,15 @@ size_t Synthesizer::synthesize(const Request & r, const Voice & voice, const Aud
     Stats & st = stats ? *stats : local;
     st = Stats{};
     const auto start = std::chrono::steady_clock::now();
-    Playback playback([&](const float * data, size_t n) {
+    const AudioSink emit = [&](const float * data, size_t n) {
         if (!st.samples) st.first_audio = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         st.samples += n;
         return sink(data, n);
-    }, codec_.sample_rate());
+    };
     const std::vector<Piece> pieces = plan(r, k, voice, st);
     std::vector<float> preceding = r.history;
     for (size_t i = 0; i < pieces.size(); i++) {
-        const int following = i == 0 && pieces.size() > 1 ? pieces[1].length.frames : 0;
-        const std::vector<float> x = pass(r, k, voice, pieces[i], preceding, i == 0, following, playback, st);
+        const std::vector<float> x = pass(r, k, voice, pieces[i], preceding, i == 0, emit, st);
         if (x.empty()) break;
         preceding.insert(preceding.end(), x.begin(), x.end());
     }

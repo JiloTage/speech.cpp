@@ -30,7 +30,7 @@ public:
     }
 
     std::vector<float> sample(const Conditions & c, std::vector<float> x, int frames, const std::vector<float> & times,
-                              const std::function<bool(double)> & progress, bool held_opening) override {
+                              const std::function<bool(double)> & progress) override {
         cpu::set_threads(threads_);
         if (progress && !progress(0)) return {};
         cpu::Conditions input;
@@ -50,24 +50,11 @@ public:
         // MeanFlow uses one conditional branch. All steps share its keys and values.
         auto prepared = dit_.prepare(input);
         if (reuse) voice_.exchange(prepared);
-        // A one-step continuation otherwise keeps the opening until the whole
-        // step is done. Reserve one block for the final projection. Only the
-        // internal playback callback receives fractional progress.
-        const size_t steps = times.empty() ? 0 : times.size() - 1;
-        for (size_t i = 0; i < steps; ++i) {
+        for (size_t i = 0; i + 1 < times.size(); ++i) {
             const float dt = times[i + 1] - times[i];
-            cpu::Dit::Block on_block;
-            bool stopped = false;
-            if (held_opening && progress) {
-                on_block = [&](int block, const std::vector<float> &) {
-                    const double fraction = double(block + 1) / (prepared.blocks.size() + 1);
-                    if (!stopped) stopped = !progress((i + fraction) / steps);
-                };
-            }
-            const auto velocity = dit_.velocity(x, frames, times[i], -dt, prepared, {cpu::Branch{}}, {}, on_block);
-            if (stopped) return {};
+            const auto velocity = dit_.velocity(x, frames, times[i], -dt, prepared, {cpu::Branch{}});
             for (size_t j = 0; j < x.size(); ++j) x[j] += velocity[j] * dt;
-            if (progress && !progress(double(i + 1) / steps)) return {};
+            if (progress && !progress(double(i + 1) / (times.size() - 1))) return {};
         }
         if (reuse) {
             voice_.exchange(prepared);

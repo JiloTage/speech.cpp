@@ -21,8 +21,6 @@
 
 namespace irodori {
 
-class Playback;
-
 /**
  * A voice: the latent of its reference and the speaker condition the model makes of it, or a speaker-inversion
  * embedding as the speaker condition without a latent. A voice without a reference has neither and speaks as the
@@ -90,7 +88,7 @@ struct Request {
      * reaches the sink; once it answers false, synthesize() returns without audio.
      */
     std::function<bool(double done)> progress;
-    /** Asked when a chained request holds its opening or samples a later piece. True once the request is to stop. */
+    /** Asked while sampling a continuation. True once the request is to stop. */
     std::function<bool()> stopped;
 };
 
@@ -191,11 +189,11 @@ private:
     /** The pieces a request speaks, each with its length, before any audio, so that a length refused stops it at once. */
     std::vector<Piece> plan(const Request & r, const Checked & k, const Voice & voice, Stats & st);
     /**
-     * Speaks `piece` after the latent `preceding`. For the first piece, `following` gives the next piece's planned
-     * frames, or zero without one. Returns the latent of the audio kept, or nothing once the request stops.
+     * Sends each decoded window of `piece` to `sink` and returns the latent for the next piece.
+     * A stop returns an empty latent.
      */
     std::vector<float> pass(const Request & r, const Checked & k, const Voice & voice, const Piece & piece, const std::vector<float> & preceding,
-                            bool first, int following, Playback & playback, Stats & st);
+                            bool first, const AudioSink & sink, Stats & st);
     /** The tokens of `text`, which throws, naming `option`, past `most` of them, the longest of `what`. */
     std::vector<int32_t> tokens(const std::string & text, int most, const std::string & what, const char * option) const;
 

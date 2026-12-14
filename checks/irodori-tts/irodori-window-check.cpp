@@ -25,47 +25,17 @@ using namespace irodori;
 
 namespace {
 
-/** The second window must leave time to make its audio. A tiny opening may need a head start on the next sentence. */
+/** The second window must leave time to make its audio. */
 bool packed_playback(const WindowRule & rule) {
     for (int first : {8, 12}) {
-        const PackedWindows windows(rule, first, 145, 0, 4);
-        if (windows.hold || windows.next({0, 145}) != first) return false;
+        const PackedWindows windows(rule, first);
+        for (int remaining : {1, 7, 8, 12, 16, 17, 20, 26, 145}) {
+            if (windows.next({0, remaining}) != std::min(first, remaining)) return false;
+        }
         if (windows.next({first, 145 - first, 0.48, 0, 0.001}) != 2 * first) return false;
         if (windows.next({first, 1, 0.48, 0, 0.001}) != 1) return false;
     }
-    const PackedWindows prompt(rule, 12, 17, 200, 4);
-    if (prompt.hold || prompt.next({0, 17}) != 12) return false;
-    const PackedWindows lead(rule, 12, 17, 201, 4);
-    if (!lead.hold || lead.next({0, 17}) != 17) return false;
-    if (!PackedWindows(rule, 12, 16, 158, 4).hold || !PackedWindows(rule, 12, 17, 158, 5).hold) return false;
-    if (PackedWindows(rule, 12, 17, 0, 4).hold || PackedWindows(rule, 12, 26, 156, 4).hold) return false;
-    if (!PackedWindows(rule, 12, 26, 201, 4).hold || PackedWindows(rule, 12, 49, 350, 4).hold) return false;
-
-    // 0.68 s of audio. At the first step, 0.6 s of sampling plus 0.15 s
-    // of decoding will run dry. At 48% a block can release it before the next step.
-    std::vector<float> heard;
-    Playback play([&](const float * p, size_t n) {
-        heard.insert(heard.end(), p, p + n);
-        return true;
-    }, 25);
-    const std::vector<float> start(17, 1), rest(8, 2);
-    play.hold(start.data(), start.size());
-    if (!play.advance(0, 0, 0.15, rule.margin) || !play.advance(0.25, 0.2, 0.15, rule.margin) || !heard.empty()) return false;
-    if (!play.holding() || !play.advance(0.48, 0.384, 0.15, rule.margin) || heard != start || play.holding()) return false;
-    if (!play.advance(1, 0.8, 0.15, rule.margin) || !play.send(rest.data(), rest.size())) return false;
-    auto want = start;
-    want.insert(want.end(), rest.begin(), rest.end());
-    if (heard != want) return false;
-
-    // Even an opening shorter than one decode must precede the rest.
-    // A stop at that first delivery prevents any second callback.
-    int calls = 0;
-    Playback stop([&](const float * p, size_t n) {
-        ++calls;
-        return n != 1 || p[0] != 1;
-    }, 25);
-    stop.hold(start.data(), 1);
-    return stop.advance(1, 1, 0.15, rule.margin) && !stop.send(rest.data(), rest.size()) && calls == 1;
+    return true;
 }
 
 /** A machine: the seconds it takes to decode a frame, a window's margins included, at a time from the start. */
