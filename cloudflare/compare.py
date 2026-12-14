@@ -29,8 +29,10 @@ def receive(p):
     return msg
 
 
-def trial(p, label, sentence, cancel=False):
+def trial(p, label, sentence, cancel=False, instructions=None):
     request = dict(type="synthesize", id=label, text=sentence, voice="none", seed=42, steps=4)
+    if instructions is not None:
+        request["instructions"] = instructions
     start = time.monotonic()
     print(json.dumps(request), file=p.stdin, flush=True)
     audio = bytearray()
@@ -53,7 +55,7 @@ def trial(p, label, sentence, cancel=False):
     if not cancel:
         assert len(audio) == msg["samples"] * 2, msg
     duration = len(audio) / 96000
-    print(json.dumps(dict(label=label, text=sentence, chunks=chunks, seconds=duration,
+    print(json.dumps(dict(label=label, text=sentence, instructions=instructions, chunks=chunks, seconds=duration,
                           elapsed=elapsed, rtfx=duration/elapsed, sha256=hashlib.sha256(audio).hexdigest(),
                           terminal=msg), ensure_ascii=False), flush=True)
     return audio
@@ -79,9 +81,15 @@ for mode in modes:
             for i in range(3):
                 assert trial(p, mode + "-repeat-" + str(i), text) == first
             if mode in (precision, "avx2"):
-                trial(p, "continue", "こんにちは。今日は何をしましょうか。")
+                continuation = "はい。今日は何をしましょうか。"
+                style = "落ち着いて自然に話してください。"
+                styled = trial(p, "continue", continuation, instructions=style)
                 trial(p, "interrupt", "こんにちは。こちらは途中で停止するための長い文章です。", True)
                 assert trial(p, "resume", text) == first
+                if mode == "avx2":
+                    assert trial(p, "cached", continuation, instructions=style) == styled
+                    assert trial(p, "changed", continuation, instructions="元気よく話してください。") != styled
+                    assert trial(p, "restored", continuation, instructions=style) == styled
         finally:
             p.stdin.close()
             p.wait(timeout=20)

@@ -42,8 +42,8 @@ speech tts irodori-tts-v5-mf --add-voice me=me.voice.gguf --voice me --instructi
   `irodori-tts-v5` does, and neither a voice described in words (`voice_caption`) nor the guidance's settings.
 - It makes a whole sentence's speech at 48 kHz, its length predicted beforehand, and ends it where the model goes
   silent rather than at the predicted length.
-- Audio comes after the whole sentence is made, in windows: the first 0.48 s, then windows sized to stay ahead of
-  playback. The windows do not change the audio, so a seed repeats its samples.
+- Audio comes in windows after sampling a sentence. By default the first window is up to 0.48 s. Later windows
+  are sized to stay ahead of playback. Changing the window sizes preserves the samples.
 - The text is normalized as the official runtime does it. v4 keeps the 56 emoji it reads as directions: 🤭 a giggle,
   😮‍💨 a sigh, 👂 a whisper and the rest of the runtime's `ALLOWED_ANNOTATION_EMOJIS`. v5 reads tags instead.
 - On v4 a voice can be described in words (`instructions`), such as
@@ -87,10 +87,12 @@ speech voice Irodori-TTS-859M-v4.1-F16.gguf my-speaker.speaker.safetensors my-sp
   `voice_caption`. `instructions` describes the way of speaking, with any voice, such as 「明るく元気な話し方」.
   `irodori-tts-v5-mf` takes `instructions` alone and refuses `voice_caption` with `unsupported`, since it was not
   trained with voice captions: give it a reference, or make one with `irodori-tts-v5` and its `voice_caption`.
-- **A paragraph is one request.** Its first sentence is spoken alone, so that its audio comes after one sentence's
-  sampling, and the rest is spoken as speech that continues it, in one pass up to 59 s and in pieces of at most
-  30 s past that. A text is never cut inside a scoped tag. The text, with any `original_text`, may be up to 1024
-  tokens.
+- **A paragraph is one request.** Its first sentence is sampled alone. The rest continues it in one pass up to
+  59 s and in pieces of at most 30 s past that. A text is never cut inside a scoped tag. The text, with any
+  `original_text`, may be up to 1024 tokens.
+- With the optional packed CPU build of `irodori-tts-v5-mf`, the first window normally holds up to 0.48 s on AVX2
+  or 0.32 s on AVX-512. A short first sentence can reach the player partway through sampling the next one,
+  giving the player more time before it runs out of audio.
 
 ### Continuing speech
 

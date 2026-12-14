@@ -25,7 +25,7 @@ public:
 
     int first_frames() const override {
         // Allow more time for the next decoder window on the narrower SIMD path.
-        return std::string(kernels_.name) == "avx2" ? 14 : 8;
+        return std::string(kernels_.name) == "avx2" ? 12 : 8;
     }
 
     std::vector<float> sample(const Conditions & c, std::vector<float> x, int frames, const std::vector<float> & times,

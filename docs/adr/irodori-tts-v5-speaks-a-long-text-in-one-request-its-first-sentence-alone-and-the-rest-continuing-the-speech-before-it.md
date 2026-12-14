@@ -28,10 +28,13 @@ spoken. A fixed factor of 1.3 on that length spoke every word but one sentence's
 
 - **The library speaks a text of any length in one request**, so that every caller of the C API gets it, not only the
   tools.
-- **The first sentence is spoken alone**, so that its audio passes on before the rest is made, and the rest continues
-  it: in one pass if its speech fits a continuation's longest (the clip less the frames the target keeps for the
+- **The first sentence is sampled alone** so playback can start early. The rest continues it
+  in one pass if its speech fits a continuation's longest (the clip less the frames the target keeps for the
   history), otherwise in pieces of at most 30 s, so that each continues at least 30 s of the speech before it. A text
   of one sentence is one pass.
+- **The packed CPU path may hold a short opening while sampling the continuation.** A short answer followed by
+  an explanation can run out before that explanation's first window arrives. The measured pace of the next pass
+  tells the player when the opening can cover the remaining work without delaying every request.
 - **A continuation's length is the context's**: the frames the duration predictor gives the preceding text and the new
   text together, less those it gives the preceding text alone, scaled by the request's `speed` and `duration_scale`.
 - **A text is cut only between sentences, and never inside a scoped tag** such as `<whisper>…</whisper>`, whose
@@ -45,6 +48,7 @@ spoken. A fixed factor of 1.3 on that length spoke every word but one sentence's
 
 The alternatives were turned down:
 
+- Always passing the opening on immediately. Even synthesis faster than real time can leave a gap at the join.
 - The whole text in one pass up to 60 s. Its first audio would come only after the whole text's pass.
 - A sentence at a time, each pass on its own, as the tools speak v4. `voice none` changes voice at each sentence.
 - A sentence at a time, each continuing the last. Each join loses a little of the sentence's end; with the context's
@@ -56,5 +60,5 @@ The alternatives were turned down:
 ## Consequences
 
 The tools give v5 the whole text: its longest request is 60 s, so `speech tts` and `speech serve` do not speak it a
-sentence at a time. A v5 request reports one seed and one stop for all its passes, and its first audio comes after the
-first sentence's pass.
+sentence at a time. A v5 request reports one seed and one stop for all its passes. The player may receive a short
+opening later, with the same samples in the same order.

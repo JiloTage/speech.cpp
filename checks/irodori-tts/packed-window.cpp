@@ -22,23 +22,33 @@ int main(int argc, char ** argv) {
     std::vector<float> latent(frames * codec.latent_dim());
     for (auto & x : latent) x = normal(rng);
     const auto whole = codec.decode(latent);
-    int cursor = 0;
     double worst = 0;
-    const int first = avx2 ? 14 : 8;
-    for (int n : {first, 32 - first, 48, 7}) {
+    auto compare = [&](int cursor, int n) {
         const int start = std::max(0, cursor - codec.reach());
         const int stop = std::min(frames, cursor + n + codec.reach());
         const auto piece = codec.decode(std::vector<float>(latent.begin() + start * codec.latent_dim(),
                                                            latent.begin() + stop * codec.latent_dim()),
                                         nullptr, cursor - start, n);
-        if (piece.size() != (size_t) n * codec.hop()) return 1;
+        if (piece.size() != (size_t) n * codec.hop()) return false;
         for (size_t i = 0; i < piece.size(); ++i) {
             const double delta = std::abs(piece[i] - whole[cursor * codec.hop() + i]);
-            if (!std::isfinite(delta)) return 1;
+            if (!std::isfinite(delta)) return false;
             worst = std::max(worst, delta);
         }
+        return true;
+    };
+    const int first = avx2 ? 12 : 8;
+    int cursor = 0;
+    for (int n : {first, 2 * first, 48, frames - 3 * first - 48}) {
+        if (!compare(cursor, n)) return 1;
         cursor += n;
     }
+    // A continuation can have less than a full receptive field of history.
+    // That history must affect the first sample but must never be emitted.
+    for (int history : {1, 7, 8}) {
+        if (!compare(history, 8)) return 1;
+    }
+    if (!compare(frames - 1, 1)) return 1;
     std::printf("Compared %zu samples, maximum absolute error %.9g\n", whole.size(), worst);
     return worst <= 1.0 / 32767 ? 0 : 1;
 }

@@ -102,11 +102,12 @@ public:
     ggml_tensor * build_decoder(Graph & g, const std::vector<float> & latent, std::vector<ggml_tensor *> * stages = nullptr) const;
 
     /**
-     * Decodes the first `samples` samples of a latent, row-major [frames, latent_dim], in windows of the sizes `choose`
+     * Decodes `samples` samples after `begin` frames of a latent, row-major [frames, latent_dim], in windows of the sizes `choose`
      * gives as it measures the decoding, the first included, each with enough frames around it that its samples are
      * those of decoding the whole latent at once, and passes each window's samples to `sink`.
      */
-    void decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink, PackedCpu * packed = nullptr);
+    void decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink,
+                PackedCpu * packed = nullptr, int64_t begin = 0);
 
     /** The frames on each side of a window that the encoder's receptive field reaches. */
     static constexpr int kEncoderMargin = 8;

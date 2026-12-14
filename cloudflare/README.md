@@ -44,13 +44,19 @@ Check stderr for the actual selection. Only CPU v5 MF layout 5 Q8_0 or F16
 uses the new path. Packed weights add memory alongside the existing ggml model.
 Precision changes may change pronunciation and samples at the same seed.
 
-The first packed decoder window contains up to 560 ms on AVX2 and 320 ms on AVX-512
-after sampling the first sentence. The larger AVX2 window trades some startup
-latency for more time to decode the next chunk. Subsequent windows use measured decode speed. Unplayed history
-is excluded from the playback budget. Shorter windows repeat more boundary work.
-A long first sentence can delay first audio, and a short first sentence may finish
-before continuation sampling catches up. Cancellation is cooperative between
-sampling steps and output windows.
+The packed decoder normally starts with up to 0.48 s of audio on AVX2 or
+0.32 s on AVX-512. A continuation starts with up to 0.32 s. The next windows
+grow as the decoder gets ahead of playback. History supplies context without replaying it.
+
+When a very short opening precedes more text, the server may hold that
+opening while it starts the next sentence. This can delay the first audio
+but reduces gaps between sentences. Slow machines and network delays can
+still interrupt playback. Cancellation is checked between sampling steps
+and output windows, including while the opening is held.
+
+The loaded model keeps the most recent nonempty style's tokens and encoded
+state in memory for reuse. Changing the style replaces the entry. The entry
+contains no reply audio and is discarded when the model unloads.
 
 ## Deploy
 

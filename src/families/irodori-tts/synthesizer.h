@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -21,6 +20,8 @@
 #include "tokenizer.h"
 
 namespace irodori {
+
+class Playback;
 
 /**
  * A voice: the latent of its reference and the speaker condition the model makes of it, or a speaker-inversion
@@ -89,7 +90,7 @@ struct Request {
      * reaches the sink; once it answers false, synthesize() returns without audio.
      */
     std::function<bool(double done)> progress;
-    /** Asked during a later piece of a chained request, after audio has passed: true once the request is to stop. */
+    /** Asked when a chained request holds its opening or samples a later piece. True once the request is to stop. */
     std::function<bool()> stopped;
 };
 
@@ -190,11 +191,11 @@ private:
     /** The pieces a request speaks, each with its length, before any audio, so that a length refused stops it at once. */
     std::vector<Piece> plan(const Request & r, const Checked & k, const Voice & voice, Stats & st);
     /**
-     * Speaks `piece` after the latent `preceding` of the audio before it, empty for a first pass, passing its audio to
-     * `sink`. Returns the latent of the audio kept, or nothing once the request stops.
+     * Speaks `piece` after the latent `preceding`. For the first piece, `following` gives the next piece's planned
+     * frames, or zero without one. Returns the latent of the audio kept, or nothing once the request stops.
      */
     std::vector<float> pass(const Request & r, const Checked & k, const Voice & voice, const Piece & piece, const std::vector<float> & preceding,
-                            bool first, const AudioSink & sink, Stats & st, std::chrono::steady_clock::time_point start);
+                            bool first, int following, Playback & playback, Stats & st);
     /** The tokens of `text`, which throws, naming `option`, past `most` of them, the longest of `what`. */
     std::vector<int32_t> tokens(const std::string & text, int most, const std::string & what, const char * option) const;
 
@@ -204,6 +205,11 @@ private:
     Codec codec_;
     Tokenizer tokenizer_;
     TextEncoder text_;
+    // A model serves one request at a time. The style encoder depends only on these tokens.
+    struct {
+        std::vector<int32_t> ids;
+        std::vector<float> state;
+    } last_style_;
     Normalizer normalizer_;
     LatentEncoder speaker_;
     std::optional<LatentEncoder> prefix_;

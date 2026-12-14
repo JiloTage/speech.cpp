@@ -231,17 +231,18 @@ int next_window(const WindowRule & rule, const DecodeProgress & p) {
     return floor_takes < rule.floor * rule.frame_seconds ? rule.floor : most;
 }
 
-void Codec::decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink, PackedCpu * packed) {
+void Codec::decode(const std::vector<float> & latent, int64_t samples, const WindowChoice & choose, const AudioSink & sink,
+                   PackedCpu * packed, int64_t begin) {
     using Clock = std::chrono::steady_clock;
     const int64_t frames = (int64_t) latent.size() / latent_dim_;
-    const int64_t needed = std::min(frames, (samples + hop_ - 1) / hop_);
+    const int64_t needed = std::min(frames, begin + (samples + hop_ - 1) / hop_);
     int64_t emitted = 0;
     DecodeProgress progress;
     Clock::time_point first_sent;
-    for (int64_t a = 0; a < needed;) {
-        progress.frames_done = a;
+    for (int64_t a = begin; a < needed;) {
+        progress.frames_done = a - begin;
         progress.frames_left = needed - a;
-        if (a > 0) progress.since_first = std::chrono::duration<double>(Clock::now() - first_sent).count();
+        if (a > begin) progress.since_first = std::chrono::duration<double>(Clock::now() - first_sent).count();
         const int window = choose(progress);
         if (window < 1 || window > progress.frames_left) {
             throw std::logic_error("a window of " + std::to_string(window) + " frames with " + std::to_string(progress.frames_left) + " left");
@@ -267,10 +268,11 @@ void Codec::decode(const std::vector<float> & latent, int64_t samples, const Win
             audio = Graph::read(out);
         }
         const double took = std::chrono::duration<double>(Clock::now() - start).count();
-        progress.seconds_per_frame = next_estimate(progress.seconds_per_frame, took / (double) (to - from));
+        const int64_t decoded = to - (a == begin && packed ? begin : from);
+        progress.seconds_per_frame = next_estimate(progress.seconds_per_frame, took / (double) decoded);
         const int64_t first = packed ? 0 : (a - from) * hop_, count = std::min((b - a) * hop_, samples - emitted);
         emitted += count;
-        if (a == 0) first_sent = Clock::now();
+        if (a == begin) first_sent = Clock::now();
         progress.audio_sent += (double) count / sample_rate_;
         if (!sink(audio.data() + first, (size_t) count)) return;
         a = b;

@@ -20,10 +20,13 @@ more than the 16 columns that ggml's few-row kernels on Metal sum in another ord
   once one frame is made, the small chunks feed the player while the speech gets ahead of it, and 4 frames bound a
   cancel and the codec's calls, which cost about the same whether they decode 1 frame or 4.
 - **Drama 3 passes windows of 4, 8, 16, 32, 64 and then 128 frames of each chunk of a text, fixed in advance.**
-- **Irodori-TTS sizes its decoder's windows by its measured speed**: 12 frames first, then the largest from 24 to 48
+- **Irodori-TTS sizes its decoder's windows by its measured speed.** The default is 12 frames first, then the largest from 24 to 48
   frames that it expects to finish while the listener still has 0.1 s in hand, 24 where decoding still gains on the
   listener and 48 where it is slower than real time. Every window decodes at least 17 frames, its margins included, so
   that its samples are those of one decode on every device, and a seed repeats them whatever the machine's load.
+- **The packed decoder limits growth after the first window.** A fast first window can predict a second window
+  too large to finish before playback catches up. The first window of a continuation is smaller because the
+  preceding sentence already plays while the continuation is sampled. Only audible frames count toward playback.
 - The same request with the same seed gives the same samples on every run, in each family.
 
 The alternatives were turned down:
