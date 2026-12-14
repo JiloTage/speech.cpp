@@ -436,7 +436,7 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
         int64_t skip = (int64_t) (context - begin) * codec_.hop();
         const int64_t audible = (samples + codec_.hop() - 1) / codec_.hop();
         // A continuation competes with audio already playing.
-        const PackedWindows windows(rule, first && packed_ ? packed_->first_frames() : 8, audible, following);
+        const PackedWindows windows(rule, first && packed_ ? packed_->first_frames() : 8, audible, following, k.steps);
         bool stopped = false;
         codec_.decode(latent, skip + samples, [&](DecodeProgress p) {
             return packed_ ? windows.next(p) : next_window(rule, p);

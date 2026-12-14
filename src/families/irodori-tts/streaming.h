@@ -12,11 +12,15 @@ struct PackedWindows {
     WindowRule rule;
     bool hold;
 
-    PackedWindows(WindowRule base, int first, int64_t audible, int following) : rule(base) {
+    PackedWindows(WindowRule base, int first, int64_t audible, int following, int steps) : rule(base) {
         // A short lead may run out before the next sentence's first window.
         // Buffer at most one normal decoder window, only at the start of a reply.
         constexpr int short_lead = 20;  // 0.8 s at 25 frames/s.
-        hold = following > 0 && (audible <= short_lead || (audible <= rule.ceiling && following > 4 * audible));
+        // Allow a pause at the sentence boundary. On Modal AVX2 with four steps,
+        // a 0.68 s opening covered most of the wait for up to 7.64 s of speech.
+        // A 14.36 s continuation left up to 0.78 s of extra silence.
+        const bool immediate = steps <= 4 && audible >= 17 && following <= 200;  // 8 s at 25 frames/s.
+        hold = !immediate && following > 0 && (audible <= short_lead || (audible <= rule.ceiling && following > 4 * audible));
         rule.first = hold && audible <= short_lead ? (int) audible : first;
         rule.floor = std::min(rule.floor, 2 * rule.first);
     }

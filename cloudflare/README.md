@@ -48,8 +48,11 @@ The packed decoder normally starts with up to 0.48 s of audio on AVX2 or
 0.32 s on AVX-512. A continuation starts with up to 0.32 s. The next windows
 grow as the decoder gets ahead of playback. History supplies context without replaying it.
 
-When a very short opening precedes more text, the server may hold that
-opening while it starts the next sentence. During that sentence the packed
+With up to four steps, the packed CPU server streams an opening of at least
+0.68 s immediately when the next synthesis pass is planned for at most 8 s.
+This can lengthen the pause between sentences. For shorter openings, longer
+continuations or more steps, it may hold the opening while it starts the next
+sentence. During that sentence the packed
 sampler checks after each transformer block whether the opening can cover
 the remaining work, even when generating with a single step. This can delay the first audio
 but reduces gaps between sentences. Slow machines and network delays can

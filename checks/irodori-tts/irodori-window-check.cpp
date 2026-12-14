@@ -28,15 +28,18 @@ namespace {
 /** The second window must leave time to make its audio. A tiny opening may need a head start on the next sentence. */
 bool packed_playback(const WindowRule & rule) {
     for (int first : {8, 12}) {
-        const PackedWindows windows(rule, first, 145, 0);
+        const PackedWindows windows(rule, first, 145, 0, 4);
         if (windows.hold || windows.next({0, 145}) != first) return false;
         if (windows.next({first, 145 - first, 0.48, 0, 0.001}) != 2 * first) return false;
         if (windows.next({first, 1, 0.48, 0, 0.001}) != 1) return false;
     }
-    const PackedWindows lead(rule, 12, 17, 158);
+    const PackedWindows prompt(rule, 12, 17, 200, 4);
+    if (prompt.hold || prompt.next({0, 17}) != 12) return false;
+    const PackedWindows lead(rule, 12, 17, 201, 4);
     if (!lead.hold || lead.next({0, 17}) != 17) return false;
-    if (PackedWindows(rule, 12, 17, 0).hold || PackedWindows(rule, 12, 26, 64).hold) return false;
-    if (!PackedWindows(rule, 12, 26, 156).hold || PackedWindows(rule, 12, 49, 350).hold) return false;
+    if (!PackedWindows(rule, 12, 16, 158, 4).hold || !PackedWindows(rule, 12, 17, 158, 5).hold) return false;
+    if (PackedWindows(rule, 12, 17, 0, 4).hold || PackedWindows(rule, 12, 26, 156, 4).hold) return false;
+    if (!PackedWindows(rule, 12, 26, 201, 4).hold || PackedWindows(rule, 12, 49, 350, 4).hold) return false;
 
     // 0.68 s of audio. At the first step, 0.6 s of sampling plus 0.15 s
     // of decoding will run dry. At 48% a block can release it before the next step.
