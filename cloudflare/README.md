@@ -55,8 +55,10 @@ still interrupt playback. Cancellation is checked between sampling steps
 and output windows, including while the opening is held.
 
 The loaded model keeps the most recent nonempty style's tokens and encoded
-state in memory for reuse. Changing the style replaces the entry. The entry
-contains no reply audio and is discarded when the model unloads.
+state in memory for reuse. With a reference it also keeps one set of attention
+keys and values for the speaker and style. Only matching inputs reuse them.
+The model recomputes the text and prefix for each pass. Neither cache holds
+reply audio, and both are discarded when the model unloads.
 
 ## Deploy
 

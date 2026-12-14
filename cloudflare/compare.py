@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import time
+import wave
 
 model = "/models/irodori-tts-v5-mf.gguf"
 text = "明日の東京は晴れです。"
@@ -29,8 +31,8 @@ def receive(p):
     return msg
 
 
-def trial(p, label, sentence, cancel=False, instructions=None):
-    request = dict(type="synthesize", id=label, text=sentence, voice="none", seed=42, steps=4)
+def trial(p, label, sentence, cancel=False, instructions=None, voice="none"):
+    request = dict(type="synthesize", id=label, text=sentence, voice=voice, seed=42, steps=4)
     if instructions is not None:
         request["instructions"] = instructions
     start = time.monotonic()
@@ -61,6 +63,26 @@ def trial(p, label, sentence, cancel=False, instructions=None):
     return audio
 
 
+def check_reference(p, first, styled, style):
+    with tempfile.TemporaryDirectory() as folder:
+        for name, pcm in (("one", first), ("two", styled)):
+            path = str(Path(folder) / (name + ".wav"))
+            with wave.open(path, "wb") as recording:
+                recording.setparams((1, 2, 48000, 0, "NONE", ""))
+                recording.writeframes(pcm)
+            print(json.dumps(dict(type="add_voice", id=name, name=name, path=path)), file=p.stdin, flush=True)
+            reply = receive(p)
+            assert reply["type"] == "end" and reply["id"] == name, reply
+    baseline = trial(p, "voice-first", text, instructions=style, voice="one")
+    assert trial(p, "voice-hit", text, instructions=style, voice="one") == baseline
+    trial(p, "voice-stop", "はい。今日はどんなことをお話ししたいですか？", True, style, "one")
+    assert trial(p, "voice-resume", text, instructions=style, voice="one") == baseline
+    assert trial(p, "other-style", text, voice="one") != baseline
+    assert trial(p, "restore-style", text, instructions=style, voice="one") == baseline
+    assert trial(p, "other-speaker", text, instructions=style, voice="two") != baseline
+    assert trial(p, "restore-speaker", text, instructions=style, voice="one") == baseline
+
+
 modes = ["reference", "off", precision]
 if {"avx2", "fma", "f16c"} <= flags:
     subprocess.run(["build/irodori-avx2-check"], check=True)
@@ -86,6 +108,7 @@ for mode in modes:
                 styled = trial(p, "continue", continuation, instructions=style)
                 trial(p, "interrupt", "こんにちは。こちらは途中で停止するための長い文章です。", True)
                 assert trial(p, "resume", text) == first
+                check_reference(p, first, styled, style)
                 if mode == "avx2":
                     assert trial(p, "cached", continuation, instructions=style) == styled
                     assert trial(p, "changed", continuation, instructions="元気よく話してください。") != styled

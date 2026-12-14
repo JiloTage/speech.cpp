@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 
 #define irodori packed_irodori
@@ -35,21 +36,33 @@ public:
         cpu::Conditions input;
         input.text = c.text;
         input.text_tokens = c.text_tokens;
-        input.speaker = c.speaker;
-        input.speaker_tokens = c.speaker_tokens;
-        input.style = c.style;
-        input.style_tokens = c.style_tokens;
+        const bool reuse = voice_.matches(c);
+        if (!reuse) {
+            input.speaker = c.speaker;
+            input.speaker_tokens = c.speaker_tokens;
+            input.style = c.style;
+            input.style_tokens = c.style_tokens;
+        }
         input.prefix = c.prefix;
         input.prefix_tokens = c.prefix_tokens;
         input.prefix_patch = c.prefix_patch;
         input.target_start = c.target_start;
         // MeanFlow uses one conditional branch. All steps share its keys and values.
-        const auto prepared = dit_.prepare(input);
+        auto prepared = dit_.prepare(input);
+        if (reuse) voice_.exchange(prepared);
         for (size_t i = 0; i + 1 < times.size(); ++i) {
             const float dt = times[i + 1] - times[i];
             const auto velocity = dit_.velocity(x, frames, times[i], -dt, prepared, {cpu::Branch{}});
             for (size_t j = 0; j < x.size(); ++j) x[j] += velocity[j] * dt;
             if (progress && !progress(double(i + 1) / (times.size() - 1))) return {};
+        }
+        if (reuse) {
+            voice_.exchange(prepared);
+        } else if (c.speaker_tokens) {
+            Projection next{std::move(input.speaker), std::move(input.style), {}};
+            next.data.blocks.resize(prepared.blocks.size());
+            next.exchange(prepared);
+            voice_ = std::move(next);
         }
         return x;
     }
@@ -60,6 +73,34 @@ public:
     }
 
 private:
+    // MeanFlow projects the speaker and style independently of the text and prefix.
+    // One model serves one request at a time. Moving the token counts with the
+    // buffers makes a cancelled or failed pass leave an empty cache.
+    struct Projection {
+        using Prepared = cpu::Dit::Prepared;
+        std::vector<float> speaker, style;
+        Prepared data;
+
+        static bool equal(const std::vector<float> & a, const std::vector<float> & b) {
+            return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0);
+        }
+
+        bool matches(const Conditions & c) const {
+            return c.speaker_tokens > 0 && c.speaker_tokens == data.tokens[Prepared::Speaker] &&
+                   c.style_tokens == data.tokens[Prepared::Style] && equal(c.speaker, speaker) && equal(c.style, style);
+        }
+
+        void exchange(Prepared & other) {
+            for (const auto section : {Prepared::Speaker, Prepared::Style}) {
+                std::swap(data.tokens[section], other.tokens[section]);
+                for (size_t i = 0; i < data.blocks.size(); ++i) {
+                    data.blocks[i].k[section].swap(other.blocks[i].k[section]);
+                    data.blocks[i].v[section].swap(other.blocks[i].v[section]);
+                }
+            }
+        }
+    } voice_;
+
     int threads_;
     cpu::Gguf file_;
     cpu::Kernels kernels_;
