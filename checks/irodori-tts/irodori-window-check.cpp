@@ -39,7 +39,7 @@ bool packed_playback(const WindowRule & rule) {
     if (!PackedWindows(rule, 12, 26, 156).hold || PackedWindows(rule, 12, 49, 350).hold) return false;
 
     // 0.68 s of audio. At the first step, 0.6 s of sampling plus 0.15 s
-    // of decoding will run dry. At the second, there is time for both.
+    // of decoding will run dry. At 48% a block can release it before the next step.
     std::vector<float> heard;
     Playback play([&](const float * p, size_t n) {
         heard.insert(heard.end(), p, p + n);
@@ -48,7 +48,7 @@ bool packed_playback(const WindowRule & rule) {
     const std::vector<float> start(17, 1), rest(8, 2);
     play.hold(start.data(), start.size());
     if (!play.advance(0, 0, 0.15, rule.margin) || !play.advance(0.25, 0.2, 0.15, rule.margin) || !heard.empty()) return false;
-    if (!play.advance(0.5, 0.4, 0.15, rule.margin) || heard != start) return false;
+    if (!play.holding() || !play.advance(0.48, 0.384, 0.15, rule.margin) || heard != start || play.holding()) return false;
     if (!play.advance(1, 0.8, 0.15, rule.margin) || !play.send(rest.data(), rest.size())) return false;
     auto want = start;
     want.insert(want.end(), rest.begin(), rest.end());

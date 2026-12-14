@@ -410,7 +410,7 @@ std::vector<float> Synthesizer::pass(const Request & r, const Checked & k, const
             };
         }
         if (packed_) {
-            x = packed_->sample(c, std::move(noise), frames, sampler_.schedule(k.steps), progress);
+            x = packed_->sample(c, std::move(noise), frames, sampler_.schedule(k.steps), progress, playback.holding());
         } else {
             x = sampler_.sample(c, std::move(noise), frames, k.steps, k.guidance, progress);
         }

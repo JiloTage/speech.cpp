@@ -49,7 +49,9 @@ The packed decoder normally starts with up to 0.48 s of audio on AVX2 or
 grow as the decoder gets ahead of playback. History supplies context without replaying it.
 
 When a very short opening precedes more text, the server may hold that
-opening while it starts the next sentence. This can delay the first audio
+opening while it starts the next sentence. During that sentence the packed
+sampler checks after each transformer block whether the opening can cover
+the remaining work, even when generating with a single step. This can delay the first audio
 but reduces gaps between sentences. Slow machines and network delays can
 still interrupt playback. Cancellation is checked between sampling steps
 and output windows, including while the opening is held.

@@ -34,6 +34,7 @@ public:
     Playback(AudioSink sink, int rate) : sink_(std::move(sink)), rate_(rate) {}
 
     void hold(const float * data, size_t n) { opening_.insert(opening_.end(), data, data + n); }
+    bool holding() const { return !opening_.empty(); }
 
     /** Releases the opening once it can cover the remaining sampling steps and a decoder window.
      * The first sentence's decoder time includes the fixed cost of starting the decoder. */
