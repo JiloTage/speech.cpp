@@ -16,12 +16,12 @@ on:
         type: boolean
         default: false
 
-# Each platform's job builds speech, the one executable, and libspeech, or for browsers the library in WebAssembly, and
-# packs them with speech.h into the archive a release publishes, speech-<VERSION>-<platform>.zip, on every run: a pull
-# request shows the archive a tag would release, and the release job publishes the same files. The checks are built to
-# keep them compiling, and released in no archive.
+# Each platform builds the archive a release publishes, speech-<VERSION>-<platform>.zip. Pull requests and pushes to
+# main check Linux, Windows and WebAssembly. Manual runs and release tags also check the macOS archive and installer.
+# The checks are built to keep them compiling, and released in no archive.
 jobs:
   macos-metal:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
@@ -334,7 +334,9 @@ jobs:
   installer:
     strategy:
       matrix:
-        os: [ubuntu-22.04, macos-15]
+        os: >-
+          ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+                       && '["ubuntu-22.04", "macos-15"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
